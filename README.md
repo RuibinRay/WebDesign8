@@ -74,7 +74,7 @@ A section after the four hours (`#wrist`): the four wrist photographs, each sayi
 
 ## Signature pieces, all drawn in code (no images needed)
 
-- **One day** (`js/home.js`): a pinned stage where scrolling is the clock. It opens on *your* time (“It is 16:58 where you are. The Greeks called this hour Akte”), winds back to first light, then runs the day: sky, sun, moon and stars move, the hands cast real shadows (long at sunrise, none at noon), the dial morphs from watch to watch at each one’s hour, and the lume glows at night.
+- **One day** (`js/home.js`): a pinned stage where scrolling is the clock. It opens at 06:00, sunrise, on the Anatole, and the clock only runs forward through the day: sky, sun, moon and stars move, the hands cast real shadows (long at sunrise, none at noon), the dial morphs from watch to watch at each one’s hour, and the lume glows at night.
 - **The live watches** (`js/art.js`): four SVG watches with sunburst, enamel, sector and aventurine dials, ticking at 8 beats a second. The Arktos moon follows the real moon.
 - **The calibre taken apart**: the watch tilts into 3D and separates into nine labelled layers. Gears turn, the balance beats, the gold rotor (engraved with all twelve hour names) swings with the scroll.
 - **The box** (`#set`): a closed, empty presentation box in CSS 3D (lacquer walls, gold rims, hinged lid with the mark on top and “Every hour has a name.” inside). On scroll it turns toward you and opens; the four live watches drop into cushions lined in their hours’ colours, sunrise to night, and a checklist ticks off the box and each watch as it lands, ending on the set’s total and “Reserve the set” (which pre-selects the set in the reserve form). Phones get a 2×2 box.

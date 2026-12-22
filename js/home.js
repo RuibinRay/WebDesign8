@@ -37,8 +37,8 @@
 
   var skyAt = H.skyAt;
 
-  /* scroll progress → clock hour. Plateaus hold each watch at its hour; between them the hands race. */
-  var KF = [[0, 5.5], [0.06, 6.2], [0.2, 6.3], [0.32, 11.98], [0.46, 12.06], [0.58, 18.62], [0.7, 18.72], [0.82, 22.42], [0.96, 22.52], [1, 22.56]];
+  /* scroll progress → clock hour. The day opens at six, sunrise, on the first watch, and only runs forward. Plateaus hold each watch at its hour; between them the hands race. */
+  var KF = [[0, 6], [0.06, 6.2], [0.2, 6.3], [0.32, 11.98], [0.46, 12.06], [0.58, 18.62], [0.7, 18.72], [0.82, 22.42], [0.96, 22.52], [1, 22.56]];
   function hourAt(p) {
     for (var i = 0; i < KF.length - 1; i++) {
       if (p <= KF[i + 1][0]) {
@@ -50,23 +50,15 @@
   }
   var PLATEAU = { anatole: [0.06, 0.2], mesembria: [0.32, 0.46], hesperis: [0.58, 0.7], arktos: [0.82, 1.02] };
   var ORDER = ['anatole', 'mesembria', 'hesperis', 'arktos'];
-  var BOUNDS = [0.035, 0.26, 0.52, 0.76];
+  var BOUNDS = [0.26, 0.52, 0.76];
   /* where the day comes to rest: the hero, then each watch's plateau (its panel fully shown) */
   var DAY_RESTS = [[0, 0.006], [0.066, 0.194], [0.326, 0.454], [0.586, 0.694], [0.826, 1]];
 
-  var liveIdx = 0;
-  function modelForHour(h) {
-    var n = H.horaAt(h).name;
-    if (/Auge|Anatole|Mousike|Gymnastike/.test(n)) return 0;
-    if (/Nymphe|Mesembria|Sponde|Elete/.test(n)) return 1;
-    if (/Akte|Hesperis|Dysis/.test(n)) return 2;
-    return 3;
-  }
-  function idxAt(p) { return p < BOUNDS[0] ? liveIdx : p < BOUNDS[1] ? 0 : p < BOUNDS[2] ? 1 : p < BOUNDS[3] ? 2 : 3; }
+  function idxAt(p) { return p < BOUNDS[0] ? 0 : p < BOUNDS[1] ? 1 : p < BOUNDS[2] ? 2 : 3; }
   /* the hand-over: which watch is leaving, which is arriving, and how far round the sweep has got (0 to 1) */
   function handOver(p) {
     for (var i = 0; i < BOUNDS.length; i++) {
-      var B = BOUNDS[i], W = i ? 0.042 : 0.024;
+      var B = BOUNDS[i], W = 0.042;
       if (Math.abs(p - B) < W) {
         var a = idxAt(B - 0.001), b = idxAt(B + 0.001);
         if (a !== b) return { a: a, b: b, t: smooth(B - W, B + W, p) };
@@ -169,18 +161,6 @@
     stage.classList.toggle('day--film', dayFilm.tier !== 'board');
     filmTag($('[data-day-film-tag]', stage), dayFilm.tier, DAY_SHOTS, 'Drawn sky');
 
-    /* the live sentence in the hero */
-    var nowEl = $('[data-now]', stage);
-    function paintNow() {
-      var t = ART.now(), h = t.h + t.m / 60, hora = H.horaAt(h);
-      var model = H.MODELS.filter(function (m) { return m.name === hora.name; })[0];
-      nowEl.innerHTML = 'It is <b>' + pad2(t.h) + ':' + pad2(t.m) + '</b> where you are. The Greeks called this hour <em>' + hora.name + '</em>: ' + esc(hora.means) + '.' +
-        (model ? ' It is also a watch.' : '');
-      liveIdx = modelForHour(h);
-    }
-    paintNow();
-    setInterval(paintNow, 15000);
-
     var lastHora = '';
     var progress = 0;
     var dayTone = 'dark';
@@ -203,11 +183,9 @@
       softT = tn;
       var p = progress = soft;
       var live = ART.now();
-      var liveH = live.h + live.m / 60 + live.s / 3600;
 
-      /* the clock: live in the hero, then wound back to first light and run through the day */
-      var b = smooth(0.004, 0.05, p);
-      var h = lerp(liveH, hourAt(p), b);
+      /* the clock: six in the morning at the top of the page, then forward through the day (seconds are live) */
+      var h = hourAt(p);
       var hh = ((h % 24) + 24) % 24;
       var hInt = Math.floor(hh), mFloat = (hh - hInt) * 60;
       if (dayFilm.tier !== 'board') {
