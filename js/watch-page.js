@@ -154,15 +154,21 @@
       macroSec.hidden = false;
       $('[data-macro-eyebrow]').textContent = m.name + ', close';
       var beatEl = $('[data-macro-beat]'), beatNow = '';
+      var macroDraw = UI.glide(function (p) {
+        macro.set(p);
+        var b = macroShot.beats[0];
+        macroShot.beats.forEach(function (x) { if (p >= x.at) b = x; });
+        if (b.text !== beatNow) {
+          beatNow = b.text; beatEl.textContent = b.text;
+          /* each line rises into place instead of switching */
+          if (!UI.reduce() && beatEl.animate) beatEl.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 620, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+        }
+      });
       UI.onScroll(function () {
         var r = macroSec.getBoundingClientRect(), vh = window.innerHeight;
         if (macro.load && r.top < vh * 2.5) macro.load();
         if (r.bottom < 0 || r.top > vh) return;
-        var p = UI.clamp(-r.top / (r.height - vh), 0, 1);
-        macro.set(p);
-        var b = macroShot.beats[0];
-        macroShot.beats.forEach(function (x) { if (p >= x.at) b = x; });
-        if (b.text !== beatNow) { beatNow = b.text; beatEl.textContent = b.text; }
+        macroDraw(UI.clamp(-r.top / (r.height - vh), 0, 1));
       });
     }
   }

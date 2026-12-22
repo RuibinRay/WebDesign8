@@ -3,6 +3,8 @@
  *
  *   1. One day: a pinned stage where scrolling is the clock. The sky, the sun and moon, the shadows
  *      the hands cast, the dial and the lume all follow the hour. Each watch holds the stage at its hour.
+ *      One watch becomes the next the way time passes on a dial: a hand sweeps once round the pinion and the
+ *      new watch is behind it.
  *   2. The twelve names on a ring that turns as you pass.
  *   3. The calibre: tilts into 3D and comes apart layer by layer, each part labelled.
  *   4. The four hours: cards that stack, each sliding over the last.
@@ -61,19 +63,16 @@
     return 3;
   }
   function idxAt(p) { return p < BOUNDS[0] ? liveIdx : p < BOUNDS[1] ? 0 : p < BOUNDS[2] ? 1 : p < BOUNDS[3] ? 2 : 3; }
-  function weights(p) {
-    var w = [0, 0, 0, 0], W = 0.026;
+  /* the hand-over: which watch is leaving, which is arriving, and how far round the sweep has got (0 to 1) */
+  function handOver(p) {
     for (var i = 0; i < BOUNDS.length; i++) {
-      var B = BOUNDS[i];
+      var B = BOUNDS[i], W = i ? 0.042 : 0.024;
       if (Math.abs(p - B) < W) {
-        var t = smooth(B - W, B + W, p);
-        w[idxAt(B - 0.001)] += 1 - smooth(0, 0.48, t);
-        w[idxAt(B + 0.001)] += smooth(0.52, 1, t);
-        return { w: w, t: t, edge: true };
+        var a = idxAt(B - 0.001), b = idxAt(B + 0.001);
+        if (a !== b) return { a: a, b: b, t: smooth(B - W, B + W, p) };
       }
     }
-    w[idxAt(p)] = 1;
-    return { w: w, t: 0, edge: false };
+    return { a: idxAt(p), b: -1, t: 0 };
   }
 
   if (stage) {
@@ -90,6 +89,13 @@
       holder.appendChild(wrap);
       return { wrap: wrap, w: w, on: false };
     });
+
+    /* the sweeping hand: a gold hairline on the edge between the two watches */
+    var sweep = document.createElement('i');
+    sweep.className = 'day__sweep';
+    var sweepFrom = sweep.cloneNode(); /* where it set off from, at twelve */
+    holder.appendChild(sweepFrom);
+    holder.appendChild(sweep);
 
     root.addEventListener('load', function () { setTimeout(function () { watches.forEach(function (W) { W.w.load(); }); }, 1200); });
 
@@ -116,8 +122,11 @@
         '<p class="day__line">' + esc(m.line) + '</p>' +
         '<p class="day__spec">' + esc(m.metal) + ' · ' + esc(m.case) + ' · ' + esc(m.thick) + ' thin · from ' + H.money(m.price) + '</p>' +
         '<a class="link" href="watch.html?m=' + m.id + '">Discover ' + esc(m.name) + '</a>';
+      /* its lines arrive one after another, each at its own point of the scroll */
+      Array.prototype.forEach.call(el.children, function (c, k) { c.style.setProperty('--k', k); });
       stage.appendChild(el);
     });
+    Array.prototype.forEach.call(stage.querySelector('[data-panel="hero"]').children, function (c, k) { c.style.setProperty('--k', k); });
     var panels = Array.prototype.slice.call(stage.querySelectorAll('[data-panel]'));
 
     /* the twelve-hour rail */
@@ -127,6 +136,15 @@
       return '<li data-hora="' + h.name + '"' + (MODEL_NAMES.indexOf(h.name) > -1 ? ' class="is-model"' : '') + '>' + h.name + '</li>';
     }).join('');
     var railItems = Array.prototype.slice.call(rail.children);
+    /* a small sun travels down the names with the clock */
+    var railSun = document.createElement('i');
+    railSun.className = 'day__rail-sun';
+    rail.parentNode.appendChild(railSun);
+    var railY = [];
+    var measureRail = function () { railY = railItems.map(function (li) { return li.offsetTop + li.offsetHeight / 2; }); };
+    measureRail();
+    window.addEventListener('resize', measureRail);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measureRail);
     var clock = $('[data-clock]', stage);
 
     /* stars: one element, many box-shadows */
@@ -173,10 +191,17 @@
       return { p: clamp(-r.top / span, 0, 1), visible: r.bottom > 0 && r.top < window.innerHeight };
     }
 
+    var touching = root.matchMedia('(hover: none) and (pointer: coarse)').matches, soft = null, softT = 0;
     function render() {
       var sp = sectionProgress();
-      if (!sp.visible) return;
-      var p = progress = sp.p;
+      if (!sp.visible) { soft = null; return; }
+      /* touch: the same inertia as UI.glide, inside this scene's own loop */
+      var tn = performance.now();
+      if (soft === null || !touching || calm() || Math.abs(sp.p - soft) > 0.3) soft = sp.p;
+      else soft += (sp.p - soft) * (1 - Math.exp(-clamp((tn - softT) / 1000, 0.001, 0.05) * 11));
+      if (Math.abs(sp.p - soft) < 0.00003) soft = sp.p;
+      softT = tn;
+      var p = progress = soft;
       var live = ART.now();
       var liveH = live.h + live.m / 60 + live.s / 3600;
 
@@ -221,6 +246,7 @@
 
       /* light on the dial: shadows long and sideways at sunrise and sunset, short at noon, soft at night */
       var light = ART.lightAt(hh);
+      light.glass = 0.62 - 0.34 * night;
 
       /* settle: a spring under the watch (a little overshoot, then still) */
       var main = idxAt(p);
@@ -243,21 +269,28 @@
       }
 
       /* which watch is on the stage */
-      var mw = weights(p);
-      var breath = mw.edge ? 1 - 0.04 * (1 - Math.abs(2 * mw.t - 1)) : 1;
-      var heroIn = 1 - smooth(0.004, 0.05, p);
-      holder.style.setProperty('--ws', (breath * (1 - 0.12 * heroIn)).toFixed(4));
+      var ho = handOver(p);
+      /* the opening is a close-up; the first scroll pulls back until the whole watch is in the frame */
+      var heroIn = 1 - smooth(0.004, 0.056, p);
+      holder.style.setProperty('--ws', ((mobile() ? 0.97 : 1.1) * (1 + (mobile() ? 0.05 : 0.18) * heroIn)).toFixed(4)); /* 1.1: the shortest strap in the photographs (the Arktos) still runs off the screen. On a phone the strap fades out instead (css) and the crown stays in the frame */
+      holder.style.setProperty('--wx', (mobile() ? 0 : (5.5 + clamp((1.6 - window.innerWidth / window.innerHeight) * 28, 0, 10)) * heroIn).toFixed(3) + 'vw');
       st.setProperty('--chrome', (1 - heroIn).toFixed(3));
+      var ang = ho.t * 372 - 6; /* a soft edge 12 degrees wide, so it starts and ends out of sight */
       for (var i = 0; i < watches.length; i++) {
-        var W = watches[i], o = mw.w[i];
-        if (o > 0.001) {
+        var W = watches[i], part = i === ho.a ? 'a' : i === ho.b ? 'b' : '';
+        if (part) {
           if (!W.on) { W.wrap.style.visibility = 'visible'; W.on = true; W.w.load(); }
-          W.wrap.style.opacity = o.toFixed(3);
+          if (part === 'b') light.sweep = (1 - ho.t) * -50; else light.sweep = ho.t * 50;
           W.w.time(hInt, mFloat, secs).light(light).lume(night);
+          if (ho.b > -1) W.wrap.style.setProperty('--ang', ang.toFixed(2) + 'deg');
         } else if (W.on) {
-          W.wrap.style.visibility = 'hidden'; W.wrap.style.opacity = 0; W.on = false;
+          W.wrap.style.visibility = 'hidden'; W.on = false;
         }
+        var cls = ho.b < 0 ? '' : part;
+        if (W.cls !== cls) { W.cls = cls; W.wrap.classList.toggle('is-leaving', cls === 'a'); W.wrap.classList.toggle('is-arriving', cls === 'b'); }
       }
+      sweep.style.opacity = sweepFrom.style.opacity = (ho.b < 0 ? 0 : smooth(0, 0.08, ho.t) * (1 - smooth(0.92, 1, ho.t))).toFixed(3);
+      sweep.style.transform = 'rotate(' + ang.toFixed(2) + 'deg)';
 
       /* panels */
       panels.forEach(function (pn) {
@@ -268,11 +301,19 @@
           vis = smooth(a - 0.04, a - 0.004, p) * (1 - smooth(z, z + 0.036, p));
           dir = p < a ? 1 : -1;
         }
-        pn.style.opacity = vis.toFixed(3);
-        pn.style.setProperty('--py', ((1 - vis) * 34 * dir).toFixed(1) + 'px');
+        pn.style.setProperty('--v', vis.toFixed(4));
+        pn.style.setProperty('--dir', dir);
         var on = vis > 0.02;
         if (on !== pn._on) { pn._on = on; pn.classList.toggle('is-vis', on); }
       });
+
+      var x24 = hh < 4.5 ? hh + 24 : hh;
+      for (var q = 0; q < H.HOURS.length; q++) if (x24 < H.HOURS[q].to || q === H.HOURS.length - 1) {
+        /* from the middle of one name to the middle of the next */
+        var u = q + clamp((x24 - H.HOURS[q].from) / (H.HOURS[q].to - H.HOURS[q].from), 0, 1) - 0.5, lo = clamp(Math.floor(u), 0, railY.length - 1), hi = Math.min(lo + 1, railY.length - 1);
+        railSun.style.transform = 'translateY(' + lerp(railY[lo], railY[hi], clamp(u - lo, 0, 1)).toFixed(1) + 'px)';
+        break;
+      }
 
       /* rail and clock */
       clock.textContent = pad2(hInt) + ':' + pad2(Math.floor(mFloat));
@@ -344,22 +385,24 @@
     var counted = false;
     /* the filmed calibre (js/film.js): when it exists it replaces the drawn stack, and the labels stand in a
        column beside it, appearing in the order the parts come apart */
-    var calFilm = root.HZ_FILM.make($('[data-cal-film]', cal), ['calibre'], { eager: false });
+    var calFilmEl = $('[data-cal-film]', cal);
+    var calFilm = root.HZ_FILM.make(calFilmEl, ['calibre'], { eager: false });
     var filmed = calFilm.tier !== 'board';
     cal.classList.toggle('cal--film', filmed);
 
-    UI.onScroll(function () {
-      var r = calSec.getBoundingClientRect(), vh = window.innerHeight;
-      if (filmed && calFilm.load && r.top < vh * 2.5) calFilm.load();
-      if (r.bottom < 0 || r.top > vh) return;
-      var p = clamp(-r.top / (r.height - vh), 0, 1);
+    var nowLabel = -1;
+    var calDraw = UI.glide(function (p) {
+      var vh = window.innerHeight;
       if (filmed) {
         if (calFilm.more && p > 0.002) calFilm.more();
-        calFilm.set(smooth(0.06, 0.72, p));
+        calFilm.set(smooth(0.04, 0.8, p));
+        /* the camera starts close and steps back to make room as the parts spread */
+        calFilmEl.style.setProperty('--push', (1.12 - 0.12 * smooth(0, 0.6, p)).toFixed(4));
+        p = p * 0.9; /* the labels were timed to a film that ran to 0.72 */
       }
       var tilt = smooth(0.0, 0.18, p);
       var mob = mobile();
-      stack.style.transform = 'rotateX(' + (58 * tilt).toFixed(2) + 'deg) rotateZ(' + (-16 * tilt - 30 * p).toFixed(2) + 'deg) scale(' + (1 - 0.12 * tilt).toFixed(3) + ')';
+      if (!filmed) stack.style.transform = 'rotateX(' + (58 * tilt).toFixed(2) + 'deg) rotateZ(' + (-16 * tilt - 30 * p).toFixed(2) + 'deg) scale(' + (1 - 0.12 * tilt).toFixed(3) + ')';
       var gap = Math.min(vh * (mob ? 0.062 : 0.092), 84);
       var mid = (N - 1) / 2;
       var shown = [];
@@ -367,12 +410,15 @@
         var s0 = 0.14 + i * 0.035;
         var e = smooth(s0, s0 + 0.24, p);
         /* 1px base offset keeps the face (crystal, hands, dial) in front while the watch is still whole */
-        L.el.style.transform = 'translateZ(' + ((mid - i) * (1 + gap * e)).toFixed(1) + 'px)';
+        if (!filmed) L.el.style.transform = 'translateZ(' + ((mid - i) * (1 + gap * e)).toFixed(1) + 'px)';
         var lo = smooth(s0 + 0.1, s0 + 0.2, p);
         L.lo = lo;
         if (lo > 0.01) shown.push(i);
       });
-      if (rotor) rotor.setAttribute('transform', 'rotate(' + (p * 420).toFixed(1) + ')');
+      /* the part that is coming free is the one lit up; once they are all out, they are all lit */
+      var lit = shown.length === N && layers[N - 1].lo > 0.98 ? N : shown.length - 1;
+      if (lit !== nowLabel) { nowLabel = lit; layers.forEach(function (L, i) { L.li.classList.toggle('is-past', lit < N && i < lit); L.li.classList.toggle('is-now', i === lit); }); }
+      if (rotor && !filmed) rotor.setAttribute('transform', 'rotate(' + (p * 420).toFixed(1) + ')');
       hint.style.opacity = (1 - smooth(0.02, 0.1, p)).toFixed(2);
 
       if (!counted && p > 0.02) {
@@ -393,10 +439,10 @@
          (filmed: an evenly spaced column, no leader lines) */
       var cr = cal.getBoundingClientRect();
       if (filmed) {
-        var fr = $('[data-cal-film]', cal).getBoundingClientRect();
+        var fr = calFilmEl.getBoundingClientRect();
         var fx = mob ? cr.width - 118 : fr.right - cr.left + 16, ftop = cr.height * (mob ? 0.3 : 0.17), fstep = cr.height * (mob ? 0.5 : 0.68) / (N - 1);
         layers.forEach(function (L, i) {
-          L.li.style.transform = 'translate(' + fx.toFixed(1) + 'px,' + (ftop + i * fstep - (mob ? 9 : 12)).toFixed(1) + 'px)';
+          L.li.style.transform = 'translate(' + (fx + (1 - L.lo) * 26).toFixed(1) + 'px,' + (ftop + i * fstep - (mob ? 9 : 12)).toFixed(1) + 'px)';
           L.li.style.opacity = L.lo.toFixed(3);
         });
         return;
@@ -419,6 +465,12 @@
       });
       lines.innerHTML = svgOut;
     });
+    UI.onScroll(function () {
+      var r = calSec.getBoundingClientRect(), vh = window.innerHeight;
+      if (filmed && calFilm.load && r.top < vh * 2.5) calFilm.load();
+      if (r.bottom < 0 || r.top > vh) return;
+      calDraw(clamp(-r.top / (r.height - vh), 0, 1));
+    });
   }
 
   /* ═════════ 4 · THE FOUR HOURS ═════════ */
@@ -428,7 +480,7 @@
       return '<article class="hcard hcard--' + m.id + '" data-tone="' + m.tone + '" id="hour-' + m.id + '" data-morph="' + m.id + '">' +
         '<div class="hcard__in">' +
         '<div class="hcard__media"><div class="slot" data-shot="' + m.id + '-front" data-morph-part="watch" data-img-sizes="(max-width: 760px) 100vw, 45vw"></div>' +
-        '<div class="slot hcard__wrist" data-shot="' + m.id + '-wrist" data-img-sizes="(max-width: 760px) 60vw, 22vw"></div></div>' +
+        '<div class="slot hcard__wrist" data-drift="0.07" data-shot="' + m.id + '-wrist" data-img-sizes="(max-width: 760px) 60vw, 22vw"></div></div>' +
         '<div class="hcard__copy">' +
         '<p class="eyebrow"><span>' + pad2(i + 1) + ' / 04</span> · ' + esc(m.hour) + ' · ' + esc(m.range) + '</p>' +
         '<h3 class="hcard__name" data-morph-part="name">' + esc(m.name) + '</h3>' +
@@ -441,15 +493,19 @@
         '</div></div></article>';
     }).join('');
     root.HZ_MEDIA.all(cardsEl);
+    UI.drift(cardsEl);
     var cards = Array.prototype.slice.call(cardsEl.children);
     UI.onScroll(function () {
       if (mobile()) return;
-      var vh = window.innerHeight;
+      var vh = window.innerHeight, vals = [];
       cards.forEach(function (c, i) {
         var next = cards[i + 1];
         var cover = next ? clamp(1 - next.getBoundingClientRect().top / vh, 0, 1) : 0;
-        c.style.setProperty('--cover', cover.toFixed(3));
+        /* and its own arrival: the photograph comes up to size as the card slides over the last one */
+        var come = UI.reduce() ? 1 : clamp(1 - c.getBoundingClientRect().top / vh, 0, 1);
+        vals.push([c, cover, come]);
       });
+      vals.forEach(function (q) { q[0].style.setProperty('--cover', q[1].toFixed(3)); q[0].style.setProperty('--come', (1 - Math.pow(1 - q[2], 2)).toFixed(3)); });
     });
   }
 
@@ -459,12 +515,13 @@
   var wristGrid = $('[data-wrist-grid]');
   if (wristGrid) {
     wristGrid.innerHTML = H.MODELS.map(function (m) {
-      return '<figure class="wcard rv"><div class="slot" data-shot="' + m.id + '-wrist" data-img-sizes="(max-width: 760px) 100vw, 45vw"></div>' +
+      return '<figure class="wcard rv"><div class="slot" data-drift="0.06" data-shot="' + m.id + '-wrist" data-img-sizes="(max-width: 760px) 100vw, 45vw"></div>' +
         '<figcaption><span class="wcard__name">' + esc(m.name) + '</span><span class="wcard__on">On a ' + m.wristCm + ' cm wrist</span>' +
         '<span class="wcard__spec">' + esc(m.case) + ' · ' + esc(m.thick) + ' · ' + m.lug + ' mm lug to lug</span>' +
         '<p class="wcard__sits">' + esc(m.sits) + '</p></figcaption></figure>';
     }).join('');
     root.HZ_MEDIA.all(wristGrid);
+    UI.drift(wristGrid);
     UI.watch(wristGrid);
 
     /* side on, to scale (1 mm = 10 units): one watch per row, all on the same scale, so the thickness
@@ -562,15 +619,12 @@
     var sumEl = $('[data-set-sum]', setStage), setHint = $('[data-set-hint]', setStage);
     var setVisible = false, lastStatus = '';
 
-    /* the box as a film: the real box opens (the first quarter of the scene), then hands over to the drawn box
-       just before the watches drop in. With nothing generated the drawn box does it all, as before. */
+    /* the box as a film: the real box opens over the first quarter of the scene and stays; with nothing
+       generated the drawn box does it all, as before. */
     var filmHost = $('[data-set-film]', setStage), sceneEl = $('.set__scene', setStage);
     var boxFilm = root.HZ_FILM.make(filmHost, ['box'], { eager: false, fit: 'contain' });
     filmTag($('[data-set-film-tag]', setStage), boxFilm.tier, ['box'], 'Drawn box');
-    var FILM_END = 0.25, HAND = 0.285;
-    /* The film is placed so the photographed tray lands on the drawn tray in its open pose (the pose at the
-       hand-over), so the crossfade does not jump. In box-open the tray spans 58.2% of the frame's width,
-       centred, at 53% of its height; re-measure these if box-open is re-rolled. The soft mask fades the frame's edges. */
+    var FILM_END = 0.25;
     /* With the photographs, the real box stays to the end: the film (or its stills) opens the lid, then the four
        photographed watches drop into the real cushions, laid back to the camera's angle, still ticking.
        Cushion centres measured in box-open (fractions of the frame): x 30.0 / 43.2 / 56.5 / 69.7 %, y 53 %,
@@ -607,14 +661,13 @@
     };
     if (REAL) { fitFilm(); window.addEventListener('resize', fitFilm); }
 
-    UI.onScroll(function () {
-      var r = setSec.getBoundingClientRect(), vh = window.innerHeight;
-      if (boxFilm.load && r.top < vh * 2.5) boxFilm.load();
-      setVisible = r.bottom > 0 && r.top < vh;
-      if (!setVisible) return;
-      var p = clamp(-r.top / (r.height - vh), 0, 1);
-      var mob = mobile();
+    var dropsEl = setStage.querySelector('.set__drops');
+    var setDraw = UI.glide(function (p) {
+      var vh = window.innerHeight, mob = mobile();
       if (REAL) {
+        /* one slow camera move for the whole scene: in as the lid lifts, closer once all four are home */
+        var cam = (1 + 0.05 * smooth(0, 0.3, p) + (mob ? 0.02 : 0.06) * smooth(0.68, 1, p)).toFixed(4);
+        filmHost.style.transform = dropsEl.style.transform = 'scale(' + cam + ')';
         boxFilm.set(clamp(p / FILM_END, 0, 1));
         /* the watches drop into the real cushions on the same beats as the checklist */
         var dw = parseFloat(drops[0].el.parentNode.style.width) || 0, dh = dw * 9 / 16;
@@ -630,13 +683,15 @@
         });
       }
 
+      var open = smooth(0.1, 0.27, p);
+      if (!REAL) {
       /* the box turns toward you and tips so you can look in; the lid lifts on its hinge */
       var turn = smooth(0.0, 0.3, p);
       var tilt = lerp(mob ? 36 : 24, mob ? 46 : 42, turn); /* past ~45° the front wall hides the dials */
       var spin = lerp(mob ? -10 : -18, 0, turn) + lerp(0, mob ? 0 : 4, smooth(0.82, 1, p));
       boxEl.style.transform = 'translateY(' + lerp(mob ? 10 : 30, 0, turn).toFixed(1) + 'px) rotateX(' + tilt.toFixed(2) + 'deg) rotateZ(' + spin.toFixed(2) + 'deg)';
-      var open = smooth(0.1, 0.27, p);
       lidEl.style.transform = 'translateZ(calc(var(--H) + 1px)) rotateX(' + (open * 108).toFixed(2) + 'deg)';
+      }
 
       /* the four, sunrise to night, dropping into their places */
       var zMax = Math.min(vh * (mob ? 0.55 : 0.72), 620), inBox = 0, last = null;
@@ -644,8 +699,8 @@
         var s0 = 0.31 + i * 0.105;
         var e = smooth(s0, s0 + 0.085, p);
         var land = e * e * (3 - 2 * e);
-        o.holder.style.opacity = smooth(s0 - 0.012, s0 + 0.018, p).toFixed(3);
-        o.holder.style.transform = 'translate(-50%,-50%) translateZ(' + ((1 - land) * zMax).toFixed(1) + 'px) rotateZ(' + ((1 - land) * o.spin).toFixed(2) + 'deg) rotateX(' + lerp(-62, -24, land).toFixed(2) + 'deg)';
+        if (!REAL) o.holder.style.opacity = smooth(s0 - 0.012, s0 + 0.018, p).toFixed(3);
+        if (!REAL) o.holder.style.transform = 'translate(-50%,-50%) translateZ(' + ((1 - land) * zMax).toFixed(1) + 'px) rotateZ(' + ((1 - land) * o.spin).toFixed(2) + 'deg) rotateX(' + lerp(-62, -24, land).toFixed(2) + 'deg)';
         var inNow = e > 0.97;
         if (inNow) { inBox++; last = o.m; }
         if (items[o.m.id]._on !== inNow) { items[o.m.id]._on = inNow; items[o.m.id].classList.toggle('is-checked', inNow); }
@@ -660,13 +715,19 @@
       sumEl.classList.toggle('is-on', inBox === 4);
       setHint.style.opacity = (1 - smooth(0.02, 0.1, p)).toFixed(2);
     });
+    UI.onScroll(function () {
+      var r = setSec.getBoundingClientRect(), vh = window.innerHeight;
+      if (boxFilm.load && r.top < vh * 2.5) boxFilm.load();
+      setVisible = r.bottom > 0 && r.top < vh;
+      if (setVisible) setDraw(clamp(-r.top / (r.height - vh), 0, 1));
+    });
 
     /* the watches in the box keep time */
     var setBeat = -1;
     (function setLoop() {
       if (setVisible) {
         var t = ART.now();
-        if (t.s !== setBeat) { setBeat = t.s; setWatches.forEach(function (o) { o.w.time(t.h, t.m, t.s); }); if (drops) drops.forEach(function (o) { o.w.time(t.h, t.m, t.s); }); }
+        if (t.s !== setBeat) { setBeat = t.s; (drops || setWatches).forEach(function (o) { o.w.time(t.h, t.m, t.s); }); }
       }
       requestAnimationFrame(setLoop);
     })();

@@ -8,8 +8,8 @@
  *   f.state()              { tier, pos, frame, loaded } for tests
  *
  * Three tiers, so the scene is designed whatever exists:
- *   frames   assets/film/<name>/d|m/0001.webp…  (listed in ready.js by optimize.mjs): drawn frame by frame
- *            (Math.floor on the frame index, never a tween), coarse frames first so scrubbing works early
+ *   frames   assets/film/<name>/d|m/0001.webp…  (listed in ready.js by optimize.mjs): unpacked ahead of the
+ *            playhead, each frame blended into the next, coarse frames first so scrubbing works early
  *   stills   every start and end still exists: they crossfade by position, with a slow push-in
  *   board    nothing yet: the host stays empty and the drawn scene underneath is the storyboard
  *
@@ -73,7 +73,13 @@
       return api;
     }
 
-    /* ── frames: one canvas, every shot's frames ── */
+    /* ── frames: one canvas, every shot's frames ──
+       Each frame is kept as its compressed file and unpacked into a bitmap before it is needed, off the main
+       thread. (Drawing a WebP straight from an <img> unpacks it on the spot: 17 ms for a day frame and 32–44 ms
+       for a 2560 px one, measured, against about 2 ms for a ready bitmap. That was the judder.) Only the frames
+       around the playhead stay unpacked, more of them ahead of the scroll than behind it.
+       Between two frames the later one is laid over the earlier by how far the film has got, so a slow scroll
+       moves continuously instead of stepping. */
     var canvas = document.createElement('canvas');
     canvas.className = 'film__canvas';
     host.appendChild(canvas);
@@ -81,6 +87,10 @@
     var frames = segs.map(function () { return []; }), loaded = 0, started = false, drawn = '';
     var stand = {}; /* stills standing in for a missing film: id → Image */
     var src = function (k, i) { return 'assets/film/' + segs[k].name + '/' + set + '/' + String(i + 1).padStart(4, '0') + '.webp'; };
+    var AHEAD = phone() ? 9 : 10, BEHIND = 4, KEEP = phone() ? 14 : 22;
+    var canBitmap = !!(root.createImageBitmap && root.fetch) && location.protocol !== 'file:';
+    var bits = {}, decoding = 0, dir = 1; /* bits: 'k:i' → ImageBitmap (or an <img> where bitmaps are not possible) */
+
     /* Two phases. load(): every 16th frame of every shot (enough to scrub, about a tenth of the weight).
        more(): the rest, coarse to fine, and within each pass nearest to where the film is now first.
        A page calls more() when the visitor starts to play the film (or on an idle desktop); a film made
@@ -92,9 +102,10 @@
       fine = true;
       if (!started) load();
       var here = pos;
+      /* a phone stops at every second frame of a 24-a-second film: the blend covers the gap, the download halves */
       [8, 4, 2, 1].forEach(function (step) {
         var pass = [];
-        segs.forEach(function (s, k) { for (var i = 0; i < counts[k]; i += step) if (!frames[k][i]) pass.push([k, i, Math.abs(k + i / Math.max(1, counts[k] - 1) - here)]); });
+        segs.forEach(function (s, k) { if (step === 1 && phone() && counts[k] > 90) return; for (var i = 0; i < counts[k]; i += step) if (!frames[k][i]) pass.push([k, i, Math.abs(k + i / Math.max(1, counts[k] - 1) - here)]); });
         pass.sort(function (a, b) { return a[2] - b[2]; }).forEach(function (q) { queue(q[0], q[1]); });
       });
       pump();
@@ -121,22 +132,63 @@
       if (opt.eager !== false && opt.phased !== true) more();
     }
     function pump() {
-        while (active < 6 && next < order.length) {
-          var ki = order[next++], im = new Image();
-          active++;
-          im.decoding = 'async';
-          im.onload = (function (k, i, im) { return function () { frames[k][i] = im; loaded++; active--; pump(); draw(true); }; })(ki[0], ki[1], im);
-          im.onerror = function () { active--; pump(); };
-          im.src = src(ki[0], ki[1]);
-        }
+      while (active < 6 && next < order.length) {
+        active++;
+        (function (k, i) {
+          var done = function (file) { if (file) { frames[k][i] = file; loaded++; } active--; pump(); if (file) { unpack(); if (!canBitmap) draw(false); } };
+          if (canBitmap) fetch(src(k, i)).then(function (r) { return r.ok ? r.blob() : null; }).then(done, function () { done(null); });
+          else { var im = new Image(); im.decoding = 'async'; im.onload = function () { bits[k + ':' + i] = im; done(im); }; im.onerror = function () { done(null); }; im.src = src(k, i); }
+        })(order[next][0], order[next][1]);
+        next++;
+      }
     }
-    function nearest(k, i) {
-      var f = frames[k];
+    var has = function (k, i) { var f = frames[k] && frames[k][i]; return !!f && f !== 'q'; };
+    function nearest(k, i, ok) {
       for (var d = 0; d < counts[k]; d++) {
-        if (f[i - d] && f[i - d] !== 'q') return i - d;
-        if (f[i + d] && f[i + d] !== 'q') return i + d;
+        if (ok(k, i - d)) return i - d;
+        if (ok(k, i + d)) return i + d;
       }
       return -1;
+    }
+    var hasBit = function (k, i) { return !!bits[k + ':' + i]; };
+    /* where the film is, as a shot and a fractional frame */
+    function head() {
+      var k = Math.min(segs.length - 1, Math.floor(pos)), t = pos >= segs.length ? 1 : pos - k;
+      return { k: k, t: t, f: t * Math.max(0, counts[k] - 1) };
+    }
+    /* the frames to have unpacked, most wanted first: under the playhead, ahead of it, then just behind it */
+    function wanted() {
+      var h = head(), base = Math.floor(h.f + 1e-6), list = [], add = function (j) {
+        var k = h.k;
+        while (j < 0 && k > 0 && counts[k - 1]) { k--; j += counts[k]; }
+        while (j >= counts[k] && k < segs.length - 1 && counts[k + 1]) { j -= counts[k]; k++; }
+        if (j >= 0 && j < counts[k] && has(k, j)) list.push([k, j]);
+      };
+      if (!counts[h.k]) return list;
+      if (!has(h.k, base)) { var n = nearest(h.k, base, has); if (n > -1) list.push([h.k, n]); }
+      add(base); add(base + 1);
+      for (var a = 1; a <= AHEAD; a++) { add(base + (dir > 0 ? 1 + a : -a)); if (a <= BEHIND) add(base + (dir > 0 ? -a : 1 + a)); }
+      return list;
+    }
+    function unpack() {
+      if (!canBitmap) return;
+      var list = wanted();
+      for (var n = 0; n < list.length && decoding < 3; n++) {
+        (function (k, i) {
+          var key = k + ':' + i;
+          if (bits[key] !== undefined) return;
+          bits[key] = null; decoding++;
+          root.createImageBitmap(frames[k][i]).then(function (b) { bits[key] = b; }, function () { delete bits[key]; frames[k][i] = null; })
+            .then(function () { decoding--; trim(); draw(false); unpack(); });
+        })(list[n][0], list[n][1]);
+      }
+    }
+    /* let go of the bitmaps furthest from the playhead */
+    function trim() {
+      var keys = Object.keys(bits).filter(function (q) { return bits[q]; });
+      if (keys.length <= KEEP) return;
+      var h = head(), here = h.k * 1000 + h.f, far = function (q) { var s = q.split(':'); return Math.abs(+s[0] * 1000 + +s[1] - here); };
+      keys.sort(function (a, b) { return far(b) - far(a); }).slice(0, keys.length - KEEP).forEach(function (q) { if (bits[q].close) bits[q].close(); delete bits[q]; });
     }
     var W = 0, H = 0;
     function size() {
@@ -144,49 +196,59 @@
       W = Math.max(1, Math.round(r.width * dpr)); H = Math.max(1, Math.round(r.height * dpr));
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; drawn = ''; }
     }
-    var cur = { k: 0, i: 0 };
+    var cur = { k: 0, i: 0, mix: 0 };
+    function paint(im, alpha) {
+      var iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+      var sc = (contain ? Math.min : Math.max)(W / iw, H / ih), w = iw * sc, h = ih * sc;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(im, (W - w) * focus, (H - h) / 2, w, h);
+      ctx.globalAlpha = 1;
+    }
     function draw(force) {
-      var k = Math.min(segs.length - 1, Math.floor(pos)), t = pos - k;
-      if (pos >= segs.length) { k = segs.length - 1; t = 1; }
+      var h = head(), k = h.k;
       if (!counts[k]) {
         /* no film for this shot yet: its two stills crossfade */
         var A = stand[segs[k].start], B = stand[segs[k].end];
         if (!A || !B) return;
-        var tk = k + ':s' + Math.round(t * 200);
+        var tk = k + ':s' + Math.round(h.t * 200);
         if (tk === drawn && !force) return;
-        var paint = function (im, alpha) {
-          var sc = (contain ? Math.min : Math.max)(W / im.naturalWidth, H / im.naturalHeight), ww = im.naturalWidth * sc, hh = im.naturalHeight * sc;
-          ctx.globalAlpha = alpha;
-          ctx.drawImage(im, (W - ww) * focus, (H - hh) / 2, ww, hh);
-        };
         if (contain) ctx.clearRect(0, 0, W, H);
-        paint(A, 1); paint(B, t * t * (3 - 2 * t)); ctx.globalAlpha = 1;
-        drawn = tk; cur = { k: k, i: -1 };
+        paint(A, 1); paint(B, smooth(h.t));
+        drawn = tk; cur = { k: k, i: -1, mix: 0 };
         host.classList.add('has-frame');
         return;
       }
-      var want = Math.min(counts[k] - 1, Math.floor(t * (counts[k] - 1) + 1e-6)); /* frame by frame */
-      var i = nearest(k, want);
+      var base = Math.min(counts[k] - 1, Math.floor(h.f + 1e-6)), i = nearest(k, base, hasBit);
       if (i < 0) return;
-      var key = k + ':' + i;
+      /* the last 6% at either end of the step counts as arrived, so a film at rest is one clean frame */
+      var up = i === base && hasBit(k, base + 1) ? base + 1 : (i === base || i === base - 1) && hasBit(k, i + 2) ? i + 2 : -1;
+      var mix = up > -1 ? clamp(((h.f - i) / (up - i) - 0.06) / 0.88, 0, 1) : 0;
+      var key = k + ':' + i + ':' + Math.round(mix * 40);
       if (key === drawn && !force) return;
-      var im = frames[k][i], s = (contain ? Math.min : Math.max)(W / im.naturalWidth, H / im.naturalHeight);
       if (contain) ctx.clearRect(0, 0, W, H);
-      var w = im.naturalWidth * s, h = im.naturalHeight * s;
-      ctx.drawImage(im, (W - w) * focus, (H - h) / 2, w, h);
-      drawn = key; cur = { k: k, i: i };
+      paint(bits[k + ':' + i], 1);
+      if (mix > 0.012) paint(bits[k + ':' + up], mix);
+      drawn = key; cur = { k: k, i: i, mix: mix };
       host.classList.add('has-frame');
     }
     api.set = function (p) {
-      pos = clamp(p, 0, segs.length);
+      p = clamp(p, 0, segs.length);
+      if (p !== pos) dir = p > pos ? 1 : -1;
+      pos = p;
       draw(false);
+      unpack();
     };
     api.load = load;
     api.more = more;
     api.resize = function () { size(); draw(true); };
-    api.state = function () { return { tier: tier, pos: +pos.toFixed(4), shot: segs[cur.k].name, frame: cur.i + 1, of: counts[cur.k], loaded: loaded, set: set }; };
+    api.state = function () {
+      return { tier: tier, pos: +pos.toFixed(4), shot: segs[cur.k].name, frame: cur.i + 1, mix: +cur.mix.toFixed(2), of: counts[cur.k], loaded: loaded, set: set,
+        unpacked: Object.keys(bits).filter(function (q) { return bits[q]; }).length };
+    };
     size();
-    root.addEventListener('resize', function () { size(); draw(true); });
+    /* the frame's own box, not the window: a film made inside a hidden section has no size until the section shows */
+    if (root.ResizeObserver) new ResizeObserver(function () { size(); draw(true); }).observe(host);
+    else root.addEventListener('resize', function () { size(); draw(true); });
     if (opt.eager !== false) load();
     return api;
   }

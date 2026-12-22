@@ -31,11 +31,19 @@ How it is made (2026-11-20, 32 credits, every image usable first try): the four 
 
 Limits: the strap is the one photographed (the watch page says which); the Arktos moon on the photo is fixed, not the real moon. The watches are shown flat and face on, in 2D, on purpose.
 
+## Scroll and motion (2026-12-22)
+
+- **Film player** (`js/film.js`): frames are unpacked off the main thread before they are needed (`createImageBitmap`), and neighbouring frames are blended, so a film moves at every pixel of scroll. A new frame cost 16 to 44 ms on the page's thread; it now costs under 1 ms. The box and calibre films use all 121 frames of their renders (`fps: 24` in `js/shots.js`); phones load every second one. The canvas follows its own box (ResizeObserver), which fixes the Arktos macro film showing black on a fresh load because it was made while its section was hidden.
+- **Between watches:** a gold hand sweeps once round the dial and the next watch is behind it (`handOver()` in `js/home.js`, conic mask in the CSS). This replaces the fade out and in.
+- **Opening:** a close-up that pulls back to the whole watch on the first scroll. The watch scale (1.1) keeps the shortest strap running off the screen.
+- **Section edges:** `data-horizon` gives a section a curved top edge that lies flat as it lands. `data-drift="0.06"` slides a photo inside its frame; `data-grow` opens one from a smaller window. All three live in `js/common.js` and stand still under Reduce motion.
+- **Copy and rail:** each line of a watch's text arrives at its own point of the scroll; a small sun travels down the twelve names.
+- **Phones:** pinned scenes follow the finger with a little inertia (`UI.glide`), since phones do not run Lenis. It passes straight through on desktop, under Reduce motion and under `?sync`.
+
 ## Luxury pass (2026-11-21)
 
 - **Palette:** warmer ink `#141210`, softer ivory `#F2EEE6`, champagne gold `#B8976A` / `#DCC7A1` in place of the yellower gold, finer hairlines. The four hour colours now appear only as the backdrops of the watch photographs, sampled from them (Anatole `#E5C5BC`, Mesembria `#E5E0D8`, Hesperis `#924D36`, Arktos `#10173D`), so each collection card and its photograph are one surface and the watch floats.
-- **Hero:** the watch a little smaller, a stronger veil behind the words, the hour rail and step buttons held back until you scroll.
-- **Between watches:** the first fades out before the next fades in (a breath of empty sky), instead of a double exposure.
+- **Hero:** a stronger veil behind the words, the hour rail and step buttons held back until you scroll.
 - **Wrist check:** hairline bars and a champagne slider instead of app-style bars.
 - **Films:** desktop frames cut at the films' own 1920 px (was 1600), so the sky is sharp on a large screen.
 
@@ -76,12 +84,12 @@ A section after the four hours (`#wrist`): the four wrist photographs, each sayi
 
 ## Scroll films: drawn until they exist
 
-Two films, both planned in `js/shots.js` and played by `js/film.js`:
+The first two, both planned in `js/shots.js` and played by `js/film.js`:
 
 - **The day** (behind the day stage): one fixed view from a limestone terrace over the sea, from first light to night. Three 5 s Kling films chained at four stills (dawn 06:00, noon 12:00, evening 18:40, night 22:30), played by the same scroll clock that turns the drawn hands, frame by frame. The drawn sun, moon and stars step aside; the drawn watch, rail and panels stay on top.
-- **The box** (the set): the real lacquered box opens in the first quarter of the scene, then hands over to the drawn box (a short crossfade at 25–28.5%) just before the live watches drop in, so the checklist works as before.
+- **The box** (the set): the real lacquered box opens in the first quarter of the scene and stays (see “The box, real to the end”).
 
-Each scene works in three tiers: **nothing generated**, the drawn sky and the drawn box are the storyboard (a faint line at the bottom left says the film is pending); **stills only**, the stills crossfade by the hour (day) or by scroll (box); **films**, `optimize.mjs` cuts each film into WebP frames (1600 px wide, 12 a second, plus a 720 × 1280 crop for phones), replaces the first and last frame with the sharp stills, and the page draws them on a canvas, coarse frames first. Tested end to end with throwaway stills and `testsrc2` films (since deleted).
+Each scene works in three tiers: **nothing generated**, the drawn sky and the drawn box are the storyboard (a faint line at the bottom left says the film is pending); **stills only**, the stills crossfade by the hour (day) or by scroll (box); **films**, `optimize.mjs` cuts each film into WebP frames (1600 px wide, 12 a second unless the film sets `fps`, plus a 720 × 1280 crop for phones), replaces the first and last frame with the sharp stills, and the page draws them on a canvas, coarse frames first. Tested end to end with throwaway stills and `testsrc2` films (since deleted).
 
 | Film batch | Model | Credits (2026-11-20 quotes) |
 |---|---|---|
@@ -90,7 +98,7 @@ Each scene works in three tiers: **nothing generated**, the drawn sky and the dr
 
 **The six stills are made** (2026-11-20, 12.00 credits, all first try; the two box stills re-rolled for 4.00 because a ring of twelve gold dots on midnight blue read as the EU flag, now a gold dial ring with twelve batons, old pair kept as `_v1`; contact sheet `higgsfield/contact-sheet-film-stills.jpg`), so the site runs the stills tier now: the day crossfades dawn, noon, evening and night behind the watch, and the box crossfades closed to open. The photographed tray is placed on the drawn tray in its open pose (`TRAY` in `js/home.js`: 58.2% of the frame wide, centred, at 53% height; re-measure if `box-open` is re-rolled), so the hand-over to the drawn box does not jump on desktop; on phones the drawn tray is 2 × 2, so it is a softer crossfade. **Films (2026-11-20, 75 credits, all four made):** `film-day-am` (sunrise to noon), `film-day-pm` (noon to golden hour), `film-day-eve` (golden hour to night, stars and moon) and `film-box` (the lid opens) play frame by frame. The three day films join without a seam: each starts and ends at its stills' brightness (morning 132→194, afternoon 194→111, evening 111→30). Contact sheet `higgsfield/contact-sheet-films.jpg`. The afternoon film first failed before Higgsfield created a job (not charged) and was re-made. `generate.mjs` now submits, saves the job id in `manifest.json` straight away, then waits: if a long wait drops, run the same command again and it resumes that job instead of paying for a new one. `js/film.js` can also play a chain with one film missing, crossfading that shot's two stills.
 
-## Images: not generated yet
+## Images
 
 29 images (23 for the pages, 6 film stills), all planned in `js/shots.js`. All page images are made (2026-11-20): the 6 film stills, the 4 masters, 4 backs, 4 angles, 4 wrists, the four together, the closing shot, the four atelier scenes and the sundial, plus 4 hand-free plates and 8 cut-outs for the live watches. Contact sheets in `higgsfield/`. `atelier-enamel` and `story-sundial` were re-rolled once (0.24 credits): the first versions missed their brief (a cup instead of an enamel dial leaving the kiln; a stone bowl instead of a sundial); the old ones are kept as `_v1`. When you are ready:
 

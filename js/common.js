@@ -77,6 +77,27 @@
   function smoothOff() { if (lenis) { lenis.destroy(); lenis = null; } }
   smoothOn();
 
+  /* glide: on a touch screen the page scrolls natively, in jumps between frames, so a pinned scene drawn straight
+     from it jitters. A glide follows the scroll with a little inertia instead (pos += (raw - pos) · (1 - e^(-11dt)))
+     and keeps drawing until it has caught up. With Lenis, under "reduce" and under ?sync it passes straight through. */
+  function glide(draw) {
+    var pos = null, to = 0, on = false, last = 0;
+    function step(t) {
+      var dt = clamp((t - last) / 1000, 0.001, 0.05);
+      last = t;
+      pos += (to - pos) * (1 - Math.exp(-dt * 11));
+      if (Math.abs(to - pos) < 0.00004) { pos = to; on = false; }
+      draw(pos);
+      if (on) requestAnimationFrame(step);
+    }
+    return function (raw) {
+      to = raw;
+      /* the first value, a long jump (a menu link) and the no-inertia cases land at once */
+      if (pos === null || !touch || reduce() || testing || Math.abs(raw - pos) > 0.5) { pos = raw; draw(pos); return; }
+      if (!on) { on = true; last = performance.now(); requestAnimationFrame(step); }
+    };
+  }
+
   /* same-page anchors: a long jump plays as a fast-forward (clicking Reserve runs the whole day past you).
      Handled here rather than by Lenis's own anchor option, which leaves the browser's instant jump in place. */
   var easeInOut = function (t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
@@ -177,6 +198,7 @@
       if (r.bottom < -50 || r.top > vh + 50) return;
       var p = smooth(vh * 0.98, vh * 0.28, r.top);
       el.style.setProperty('--iris', (p * 75).toFixed(2) + '%');
+      el.style.setProperty('--iris-z', (1.22 - 0.22 * p).toFixed(4)); /* the picture settles back as the aperture opens */
       /* the gold ring sits on the aperture's edge, then fades as it opens fully */
       var ring = el.parentNode.querySelector('.iris__ring');
       if (ring) {
@@ -185,6 +207,35 @@
       }
     });
   });
+
+  /* drift: a photograph sits a little larger than its frame and slides inside it as the page moves, so it reads
+     as something behind a window. [data-drift="0.06"] is how far, as a part of the frame's height.
+     grow: a photograph opens from a smaller window to its full frame as it comes up the screen.
+     horizon: a section arrives with a curved top edge, the way land does over the sea, and lies flat as it lands. */
+  var drifts = [], grows = $$('[data-grow]'), horizons = $$('[data-horizon]');
+  function findDrifts(scope) { $$('[data-drift]', scope).forEach(function (el) { if (drifts.indexOf(el) < 0) { drifts.push(el); el.classList.add('has-drift'); } }); kick(); }
+  onScroll(function () {
+    var vh = window.innerHeight, set = [], still = reduce();
+    /* read everything first, then write, so the browser lays the page out once */
+    drifts.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (r.bottom < -80 || r.top > vh + 80) return;
+      var k = clamp((r.top + r.height / 2 - vh / 2) / (vh / 2 + r.height / 2), -1, 1), a = parseFloat(el.getAttribute('data-drift')) || 0.06;
+      set.push([el, '--drift', still ? '0%' : (-k * a * 100).toFixed(2) + '%']);
+    });
+    grows.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (r.bottom < -80 || r.top > vh + 80) return;
+      set.push([el, '--grow', still ? '1' : smooth(vh, vh * 0.3, r.top).toFixed(4)]);
+    });
+    horizons.forEach(function (el) {
+      var t = el.getBoundingClientRect().top;
+      if (t > vh * 1.3 || t < -vh * 0.3) return;
+      set.push([el, '--horizon', still ? '0' : (1 - smooth(vh, vh * 0.12, t)).toFixed(4)]);
+    });
+    set.forEach(function (q) { q[0].style.setProperty(q[1], q[2]); });
+  });
+  findDrifts();
 
   /* counters */
   var cio = 'IntersectionObserver' in root ? new IntersectionObserver(function (es) {
@@ -267,6 +318,6 @@
   root.HZ_UI = {
     $$: $$, onScroll: onScroll, toast: toast, reserve: reserve, watch: watch, reduce: reduce, kick: kick, clamp: clamp, smooth: smooth,
     setNavTone: function (fn) { navTone = fn; kick(); },
-    goTo: goTo, lenis: function () { return lenis; },
+    goTo: goTo, glide: glide, drift: findDrifts, lenis: function () { return lenis; },
   };
 })(window);

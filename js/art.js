@@ -280,7 +280,10 @@
       /* the photograph, and the drawn hands on its pinion, scaled to its dial */
       var pl = photoLayer(P, id, withStrap, 1, opt.lazy);
       defs += pl.defs;
-      body = pl.body + '<g data-hands filter="url(#sh' + id + ')"><g transform="scale(' + r2(L.photoDial * 160 / 146) + ')">' + hd.body + '</g></g>';
+      /* the crystal over it: one soft reflection of the sky that travels round the dial with the sun */
+      defs += '<clipPath id="gc' + id + '"><circle r="' + r2(160 * L.photoDial * 1.03) + '"/></clipPath>';
+      body = pl.body + '<g data-hands filter="url(#sh' + id + ')"><g transform="scale(' + r2(L.photoDial * 160 / 146) + ')">' + hd.body + '</g></g>' +
+        '<g class="watch__glass" clip-path="url(#gc' + id + ')"><g data-glass><ellipse cx="0" cy="-118" rx="158" ry="74" fill="url(#gz' + id + ')"/></g></g>';
     }
 
     var NS = 'http://www.w3.org/2000/svg';
@@ -291,7 +294,7 @@
     svg.innerHTML = '<defs>' + defs + '</defs>' + body;
 
     var q = function (s) { return svg.querySelector(s); };
-    var hH = q('[data-h]'), hM = q('[data-m]'), hS = q('[data-s]'), sh = q('feDropShadow'), sheen = q('[data-sheen]'), glare = q('[data-glare] ellipse'), moon = q('[data-moon]'), strapG = q('[data-strap]');
+    var hH = q('[data-h]'), hM = q('[data-m]'), hS = q('[data-s]'), sh = q('feDropShadow'), sheen = q('[data-sheen]'), glare = q('[data-glare] ellipse'), glass = q('[data-glass]'), moon = q('[data-moon]'), strapG = q('[data-strap]');
     var casts = q('[data-casts]');
     if (casts && L.idx !== 'roman') casts.setAttribute('filter', 'url(#sh' + id + ')');
 
@@ -312,6 +315,7 @@
         sh.setAttribute('dx', r2(o.dx)); sh.setAttribute('dy', r2(o.dy));
         sh.setAttribute('stdDeviation', r2(o.blur)); sh.setAttribute('flood-opacity', r2(o.alpha));
         if (sheen) sheen.setAttribute('transform', 'rotate(' + r2(o.deg) + ')');
+        if (glass) { glass.setAttribute('transform', 'rotate(' + r2(o.deg * 0.8 + (o.sweep || 0)) + ')'); glass.setAttribute('opacity', r2(o.glass == null ? 0.55 : o.glass)); }
         if (glare) glare.setAttribute('transform', 'rotate(' + r2(-24 + o.deg * 0.35) + ')');
         return api;
       },

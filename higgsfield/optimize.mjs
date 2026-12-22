@@ -35,7 +35,7 @@ const SRC = path.join(ROOT, 'higgsfield/renders');
 const OUT = path.join(ROOT, 'assets/img');
 const VID = path.join(ROOT, 'assets/video');
 const FILM = path.join(ROOT, 'assets/film');
-const FPS = 12;
+const FPS = 12; /* a film can ask for more with `fps` in shots.js: 24 is every frame Kling delivers */
 const newer = (a, b) => !fs.existsSync(b) || fs.statSync(a).mtimeMs > fs.statSync(b).mtimeMs;
 
 const ctx = {};
@@ -167,8 +167,8 @@ for (const f of S.films) {
   if (!ff) { console.log(`  ✗ ${f.id}: ffmpeg not found, set FFMPEG_BIN`); continue; }
   const focus = f.focus ?? 0.5;
   for (const [set, vf] of [
-    ['d', `fps=${FPS},scale=${f.width || 1920}:-2:flags=lanczos,unsharp=5:5:0.3`],
-    ['m', `fps=${FPS},crop=ih*9/16:ih:(iw-ih*9/16)*${focus}:0,scale=720:1280:flags=lanczos,unsharp=5:5:0.35`],
+    ['d', `fps=${f.fps || FPS},scale=${f.width || 1920}:-2:flags=lanczos,unsharp=5:5:0.3`],
+    ['m', `fps=${f.fps || FPS},crop=ih*9/16:ih:(iw-ih*9/16)*${focus}:0,scale=720:1280:flags=lanczos,unsharp=5:5:0.35`],
   ]) {
     const out = path.join(base, set);
     fs.rmSync(out, { recursive: true, force: true });

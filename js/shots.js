@@ -437,7 +437,7 @@
         'the first stars appear and thicken, the moon rises at the upper left and lays a silver path across the sea. The scene stays readable to the end.' + STEADY,
     }),
     film({
-      id: 'film-box', name: 'box', start: 'box-closed', end: 'box-open', focus: 0.5, scene: 'set',
+      id: 'film-box', name: 'box', fps: 24, start: 'box-closed', end: 'box-open', focus: 0.5, scene: 'set',
       used: ['Home: the set, the box opening, scrubbed by scrolling; then the drawn box takes over'],
       alt: 'The lacquered box opens on its hinge, showing four empty places lined in four colours.',
       brief: 'Locked-off, 5 s: the lid lifts slowly on its hinge and opens on four empty places. Only the lid moves.',
@@ -458,7 +458,7 @@
   }));
   films[films.length - 1].params.resolution = '4k';
   films.push(film({
-    id: 'film-calibre', name: 'calibre', start: 'calibre-whole', end: 'calibre-apart', focus: 0.5, scene: 'calibre', width: 2560,
+    id: 'film-calibre', name: 'calibre', fps: 24, start: 'calibre-whole', end: 'calibre-apart', focus: 0.5, scene: 'calibre', width: 2560,
     used: ['Home: the calibre taken apart, scrubbed by scrolling'],
     alt: 'The Arktos comes apart into its layers, crystal at the top, caseback at the bottom.',
     brief: 'Locked-off, 4K, 5 s: the whole watch head separates slowly into nine layers in a vertical stack. Only the parts move, straight up and down.',
