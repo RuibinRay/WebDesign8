@@ -667,7 +667,7 @@ main { overflow-x: clip; } /* clip, not hidden: the pinned scenes keep sticking 
 ::view-transition-group(*.name) { z-index: 3; animation-duration: .95s; animation-timing-function: cubic-bezier(.7, 0, .14, 1); }
 @keyframes vt-fade-out { 0%, 25% { opacity: 1; } 75%, 100% { opacity: 0; } }
 @keyframes vt-fade-in { 0%, 30% { opacity: 0; } 80%, 100% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+.reduce::view-transition-group(*), .reduce::view-transition-old(*), .reduce::view-transition-new(*) { animation: none !important; }
 
 /* smooth scroll (Lenis drives the window scroll; these keep native smooth-scrolling out of its way) */
 html.lenis, html.lenis body { height: auto; }

@@ -138,7 +138,7 @@ That writes `assets/img/<id>.webp` and `<id>-sm.webp`, the social card `assets/i
 node tools/serve.mjs
 ```
 
-Then open http://localhost:4181/. Plain HTML, CSS and JS, no build step. Motion is full on desktop by default; phones follow the system “reduce motion” switch; the faint “Reduce motion” dial at the top right of the nav lets anyone change it (saved as `horae.motion`). Reduce keeps the scroll-driven scenes (they only move when you scroll) and stops the self-running loops, smooth scrolling and page transitions. `?sync` is a testing aid for background browser tabs where animation frames never fire; it also turns smooth scrolling off.
+Then open http://localhost:4181/. Plain HTML, CSS and JS, no build step. Motion is full by default on every device, whatever the system “reduce motion” switch says; the faint “Reduce motion” dial at the top right of the nav lets anyone change it (saved as `horae.motion`). Reduce keeps the scroll-driven scenes (they only move when you scroll) and stops the self-running loops, smooth scrolling and page transitions. `?sync` is a testing aid for background browser tabs where animation frames never fire; it also turns smooth scrolling off.
 
 ## Before a real launch
 

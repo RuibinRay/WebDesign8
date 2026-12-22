@@ -1,7 +1,7 @@
 /*
  * Motion setting, read before the page paints.
- * Full motion by default on desktop (the brand is the motion). Phones and tablets
- * follow the system "reduce motion" switch. A visitor's own choice, made with the
+ * Full motion by default on every device, whatever the system "reduce motion" switch
+ * says (the user's decision, 2026-12-22). A visitor's own choice, made with the
  * faint button at the top right of the nav, is remembered and always wins.
  * Scroll-scrubbed scenes stay on in "reduce": they only move when the visitor scrolls.
  * Reduce turns off the self-running loops (gears, balance) and the entrance transitions.
@@ -11,9 +11,7 @@
   d.classList.add('js');
   var saved = null;
   try { saved = localStorage.getItem('horae.motion'); } catch (e) {}
-  var touch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-  var sysReduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (saved === 'reduce' || (saved === null && touch && sysReduce)) d.classList.add('reduce');
+  if (saved === 'reduce') d.classList.add('reduce');
   /* ?sync: testing aid for background tabs, where animation frames never fire */
   if (/[?&]sync\b/.test(location.search)) {
     window.requestAnimationFrame = function (f) { return setTimeout(function () { f(performance.now()); }, 16); };
