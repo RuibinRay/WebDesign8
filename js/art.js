@@ -31,7 +31,7 @@
     if (withStrap) return { defs: '', body: img };
     return {
       defs: '<clipPath id="ph' + id + '"><circle r="165"/><rect x="-90" y="-180" width="180" height="360"/><rect x="' + (crownSide > 0 ? 148 : -186) + '" y="-26" width="38" height="52"/></clipPath>',
-      body: '<g clip-path="url(#ph' + id + ')">' + img + '</g>',
+      body: '<g data-photo clip-path="url(#ph' + id + ')">' + img + '</g>',
     };
   }
 

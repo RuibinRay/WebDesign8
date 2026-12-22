@@ -192,8 +192,10 @@
     }
     var W = 0, H = 0;
     function size() {
-      var r = host.getBoundingClientRect(), dpr = Math.min(root.devicePixelRatio || 1, 2);
-      W = Math.max(1, Math.round(r.width * dpr)); H = Math.max(1, Math.round(r.height * dpr));
+      /* the box before any camera move (transform); opt.zoom: how close the camera will come, so the film stays sharp */
+      var w = host.offsetWidth, h = host.offsetHeight, dpr = Math.min(root.devicePixelRatio || 1, 2);
+      if (opt.zoom && w) dpr = Math.max(dpr, Math.min(dpr * opt.zoom, 1920 / w));
+      W = Math.max(1, Math.round(w * dpr)); H = Math.max(1, Math.round(h * dpr));
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; drawn = ''; }
     }
     var cur = { k: 0, i: 0, mix: 0 };

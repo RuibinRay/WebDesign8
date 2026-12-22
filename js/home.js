@@ -622,29 +622,48 @@
     /* the box as a film: the real box opens over the first quarter of the scene and stays; with nothing
        generated the drawn box does it all, as before. */
     var filmHost = $('[data-set-film]', setStage), sceneEl = $('.set__scene', setStage);
-    var boxFilm = root.HZ_FILM.make(filmHost, ['box'], { eager: false, fit: 'contain' });
+    var boxFilm = root.HZ_FILM.make(filmHost, ['box'], { eager: false, fit: 'contain', zoom: 1.45 });
     filmTag($('[data-set-film-tag]', setStage), boxFilm.tier, ['box'], 'Drawn box');
     var FILM_END = 0.25;
-    /* With the photographs, the real box stays to the end: the film (or its stills) opens the lid, then the four
-       photographed watches drop into the real cushions, laid back to the camera's angle, still ticking.
-       Cushion centres measured in box-open (fractions of the frame): x 30.0 / 43.2 / 56.5 / 69.7 %, y 53 %,
-       each about 11 % of the frame wide. Re-measure if box-open is re-rolled. */
+    /* With the photographs, the real box stays to the end: the film (or its stills) opens the lid, then each watch
+       is lowered onto its cushion. A watch in a box is a closed loop, so higgsfield/wrap.mjs bends each photographed
+       strap round its own cushion, gives the case its side and presses a shadow into the suede (box-<id>.webp and
+       -sh.webp); the live hands go on top at the camera's angle. The camera moves in on each one as it is seated and
+       steps back for all four. Cushion centres are fractions of box-open; re-measure here and in wrap.mjs if it is
+       re-rolled. WRAP is the patch wrap.mjs writes (340 x 380 of 2688 px; case radius 102; dial tilt 0.94). */
     var REAL = boxFilm.tier !== 'board';
-    var CUSH = { x: [0.300, 0.432, 0.565, 0.697], y: 0.53, w: 0.104 };
-    var drops = null;
+    var CUSH = { x: [810 / 2688, 1162 / 2688, 1515 / 2688, 1868 / 2688], y: 810 / 1520, w: 0.104 };
+    var WRAP = { w: 340 / 2688, h: 380 / 1520 }, wrapped = !/[?&]drawn\b/.test(location.search) && ((root.HORAE_READY || {}).wrap || []).length === 4;
+    /* the shots: when, which part of the frame, how close (desktop, phone) */
+    var SHOTS = [[0, 0.5, 1, 1], [0.29, 0.5, 1.05, 1.03], [0.37, CUSH.x[0], 1.42, 1.62], [0.405, CUSH.x[0], 1.44, 1.64], [0.475, CUSH.x[1], 1.42, 1.62], [0.51, CUSH.x[1], 1.44, 1.64], [0.58, CUSH.x[2], 1.42, 1.62], [0.615, CUSH.x[2], 1.44, 1.64], [0.685, CUSH.x[3], 1.42, 1.62], [0.725, CUSH.x[3], 1.44, 1.64], [0.84, 0.5, 1.1, 1.04], [1, 0.5, 1.14, 1.06]];
+    var shotAt = function (p, k) {
+      var j = 0; while (j < SHOTS.length - 2 && p > SHOTS[j + 1][0]) j++;
+      return lerp(SHOTS[j][k], SHOTS[j + 1][k], smooth(SHOTS[j][0], SHOTS[j + 1][0], p));
+    };
+    var drops = null, lensSoft = 0;
     if (REAL) {
       drops = document.createElement('div');
       drops.className = 'set__drops';
       drops.setAttribute('aria-hidden', 'true');
-      setStage.insertBefore(drops, sceneEl);
+      /* the lens: what the camera sees. It falls into shadow before it reaches the copy (css) */
+      var lens = document.createElement('div');
+      lens.className = 'set__lens';
+      setStage.insertBefore(lens, filmHost);
+      lens.appendChild(filmHost);
+      lens.appendChild(drops);
       drops = H.MODELS.map(function (m, i) {
         var el = document.createElement('div');
-        el.className = 'set__drop';
-        var w = ART.watch(m.id, { strap: false });
-        el.appendChild(w.el);
+        el.className = 'set__drop' + (wrapped ? ' set__drop--worn' : '');
+        var w = ART.watch(m.id, { strap: false }), body = el;
+        if (wrapped) {
+          el.innerHTML = '<img class="set__shade" src="assets/img/box-' + m.id + '-sh.webp" alt="" loading="lazy"><div class="set__worn"><img src="assets/img/box-' + m.id + '.webp" alt="" loading="lazy"></div>';
+          body = el.lastChild;
+          w.el.querySelector('[data-photo]').remove();
+        }
+        body.appendChild(w.el);
         w.light({ dx: 0.6, dy: 2.6, blur: 1.8, alpha: 0.34, deg: 0 }).lume(m.id === 'arktos' ? 0.45 : 0);
         setStage.querySelector('.set__drops').appendChild(el);
-        return { el: el, w: w, spin: [-24, 18, -14, 26][i] };
+        return { el: el, w: w, shade: wrapped ? el.firstChild : null, body: body, spin: [-24, 18, -14, 26][i] };
       });
       sceneEl.style.visibility = 'hidden';
     }
@@ -658,6 +677,9 @@
         st.inset = 'auto'; st.width = w + 'px'; st.height = h + 'px'; st.left = left + 'px'; st.top = top + 'px';
       });
       if (boxFilm.resize) boxFilm.resize();
+      var edge = setStage.querySelector('.set__copy').getBoundingClientRect().right - b.left;
+      lensSoft = Math.max(0, b.width - edge) * 0.15;
+      lens.style.setProperty('--edge', edge.toFixed(0) + 'px');
     };
     if (REAL) { fitFilm(); window.addEventListener('resize', fitFilm); }
 
@@ -665,14 +687,30 @@
     var setDraw = UI.glide(function (p) {
       var vh = window.innerHeight, mob = mobile();
       if (REAL) {
-        /* one slow camera move for the whole scene: in as the lid lifts, closer once all four are home */
-        var cam = (1 + 0.05 * smooth(0, 0.3, p) + (mob ? 0.02 : 0.06) * smooth(0.68, 1, p)).toFixed(4);
-        filmHost.style.transform = dropsEl.style.transform = 'scale(' + cam + ')';
+        var dw = parseFloat(drops[0].el.parentNode.style.width) || 0, dh = dw * 9 / 16;
+        var still = UI.reduce(); /* the camera holds the wide shot */
+        var cam = still ? 1 : shotAt(p, mob ? 3 : 2), fx = still ? 0 : (0.5 - shotAt(p, 1)) * dw * cam * (mob ? 0.92 : 0.6);
+        filmHost.style.transform = dropsEl.style.transform = 'translate(' + fx.toFixed(1) + 'px,' + (mob ? -(cam - 1) * dh * 0.2 : 0).toFixed(1) + 'px) scale(' + cam.toFixed(4) + ')';
+        lens.style.setProperty('--soft', (22 + lensSoft * smooth(1.14, 1.42, cam)).toFixed(0) + 'px');
         boxFilm.set(clamp(p / FILM_END, 0, 1));
         /* the watches drop into the real cushions on the same beats as the checklist */
-        var dw = parseFloat(drops[0].el.parentNode.style.width) || 0, dh = dw * 9 / 16;
         drops.forEach(function (o, i) {
           var s0 = 0.31 + i * 0.105, e = smooth(s0, s0 + 0.085, p), land = e * e * (3 - 2 * e);
+          if (wrapped) {
+            /* lowered, already closed round nothing, straight down onto its cushion: the shadow gathers under it */
+            var ww = WRAP.w * dw, wh = WRAP.h * dh, up = 1 - land;
+            o.el.style.width = ww.toFixed(1) + 'px'; o.el.style.height = wh.toFixed(1) + 'px';
+            o.el.style.left = (CUSH.x[i] * dw - ww / 2).toFixed(1) + 'px';
+            o.el.style.top = (CUSH.y * dh - wh / 2).toFixed(1) + 'px';
+            o.el.style.visibility = e > 0 ? 'visible' : 'hidden';
+            o.body.style.opacity = smooth(s0, s0 + 0.022, p).toFixed(3);
+            o.body.style.transform = 'translateY(' + (-up * dh * 0.2).toFixed(1) + 'px) scale(' + (1 + 0.16 * up).toFixed(4) + ')';
+            o.shade.style.opacity = (land * land * land).toFixed(3);
+            o.shade.style.transform = 'translateY(' + (up * dh * 0.05).toFixed(1) + 'px) scale(' + (1 + 0.3 * up).toFixed(3) + ')';
+            /* the reflection crosses the crystal as it comes down */
+            o.w.light({ dx: 0.6, dy: 2.6, blur: 1.8, alpha: 0.34, deg: 0, sweep: -70 * up + 24, glass: 0.4 });
+            return;
+          }
           var size = CUSH.w * dw;
           o.el.style.width = o.el.style.height = size.toFixed(1) + 'px';
           o.el.style.left = (CUSH.x[i] * dw - size / 2).toFixed(1) + 'px';
@@ -750,7 +788,7 @@
      next, and so do the buttons on the day stage. HZ_HOME.state() reads where everything is. */
   var scenes = [];
   if (stage) scenes.push({ name: 'day', sec: section, rests: DAY_RESTS });
-  if (setStage) scenes.push({ name: 'set', sec: setSec, rests: [[0, 0.06], [0.272, 0.296], [0.396, 0.402], [0.501, 0.507], [0.606, 0.612], [0.711, 1]] });
+  if (setStage) scenes.push({ name: 'set', sec: setSec, rests: [[0, 0.06], [0.272, 0.296], [0.396, 0.402], [0.501, 0.507], [0.606, 0.612], [0.711, 0.722], [0.84, 1]] });
   var sceneBy = function (n) { return scenes.filter(function (x) { return x.name === n; })[0]; };
 
   function geo(sc) {

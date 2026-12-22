@@ -194,6 +194,6 @@ const video = fs.existsSync(VID) ? fs.readdirSync(VID).filter((f) => f.endsWith(
 fs.writeFileSync(
   path.join(OUT, 'ready.js'),
   '/* Written by higgsfield/optimize.mjs. Lists the images and videos that exist, so the site never requests a missing file. */\n' +
-    `window.HORAE_READY = ${JSON.stringify({ img, video, film: films, cut: cuts })};\n`
+    `window.HORAE_READY = ${JSON.stringify({ img, video, film: films, cut: cuts, wrap: ['anatole', 'mesembria', 'hesperis', 'arktos'].filter(m => fs.existsSync(path.join(OUT, 'box-' + m + '.webp'))) })};\n`
 );
 console.log(`\n  ${img.length} of ${known.size} images ready · films: ${Object.keys(films).join(', ') || 'none'}${video.length ? ` · videos: ${video.join(', ')}` : ''}. Reload the site.\n`);

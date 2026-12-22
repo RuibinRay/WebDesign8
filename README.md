@@ -49,7 +49,9 @@ Limits: the strap is the one photographed (the watch page says which); the Arkto
 
 ## The box, real to the end (2026-11-21)
 
-The set no longer hands over to the drawn CSS box. The photographed box opens on film, stays, and the four photographed watches drop into its real cushions on the checklist's beats, laid back to the camera's angle and still telling the time. Cushion centres are measured in `box-open` (`CUSH` in `js/home.js`: 30.0 / 43.2 / 56.5 / 69.7 % across, 53 % down, about 10 % of the frame wide); re-measure if that photo is re-rolled. The drawn box remains the storyboard when the photos are absent.
+The set no longer hands over to the drawn CSS box. The photographed box opens on film and stays, and the four photographed watches are lowered onto its real cushions on the checklist's beats, still telling the time.
+
+**Worn, not pasted (2026-12-22).** A watch in a box is a closed loop, so `higgsfield/wrap.mjs` (free, local) bends each photographed strap over the top of its cushion and under the bottom, darkens it as it turns away, gives the case its side, warms it to the lamp in the box photo and presses a shadow into the suede. It writes `assets/img/box-<watch>.webp` (no hands: the live hands go on top) and `box-<watch>-sh.webp`, plus a proof, `higgsfield/contact-sheet-box-wrapped.jpg`. The camera (`SHOTS` in `js/home.js`) moves in on each watch as it is seated, falls into shadow before it reaches the copy (`.set__lens`), and steps back for all four; under Reduce motion it holds the wide shot. If `box-open` is re-rolled, re-measure `CUSHIONS` in `wrap.mjs` and `CUSH` in `js/home.js`, then run `node higgsfield/wrap.mjs`. The drawn box remains the storyboard when the photos are absent.
 
 ## The calibre, filmed (4K)
 
